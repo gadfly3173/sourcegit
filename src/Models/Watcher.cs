@@ -103,6 +103,13 @@ namespace SourceGit.Models
         public void MarkBranchUpdated()
         {
             Interlocked.Exchange(ref _updateBranch, 0);
+            MarkLocalBranchUpdated();
+        }
+
+        public void MarkLocalBranchUpdated()
+        {
+            // Local fast refreshes must leave pending remote changes for a full branch refresh.
+            Interlocked.Exchange(ref _updateLocalBranch, 0);
             Interlocked.Exchange(ref _updateWC, 0);
         }
 
@@ -149,22 +156,16 @@ namespace SourceGit.Models
             var refreshSubmodules = false;
             var refreshWC = false;
 
-            var oldUpdateBranch = Interlocked.Exchange(ref _updateBranch, -1);
-            if (oldUpdateBranch > 0)
+            var refreshBranches = ConsumeUpdateIfReady(ref _updateBranch, now);
+            refreshBranches |= ConsumeUpdateIfReady(ref _updateLocalBranch, now);
+            if (refreshBranches)
             {
-                if (now > oldUpdateBranch)
-                {
-                    refreshCommits = true;
-                    refreshSubmodules = _repo.MayHaveSubmodules();
-                    refreshWC = true;
+                refreshCommits = true;
+                refreshSubmodules = _repo.MayHaveSubmodules();
+                refreshWC = true;
 
-                    _repo.RefreshBranches();
-                    _repo.RefreshWorktrees();
-                }
-                else
-                {
-                    Interlocked.CompareExchange(ref _updateBranch, oldUpdateBranch, -1);
-                }
+                _repo.RefreshBranches();
+                _repo.RefreshWorktrees();
             }
 
             if (refreshWC)
@@ -228,6 +229,19 @@ namespace SourceGit.Models
                 _repo.RefreshCommits();
         }
 
+        private static bool ConsumeUpdateIfReady(ref long update, long now)
+        {
+            var oldUpdate = Interlocked.Exchange(ref update, -1);
+            if (oldUpdate <= 0)
+                return false;
+
+            if (now > oldUpdate)
+                return true;
+
+            Interlocked.CompareExchange(ref update, oldUpdate, -1);
+            return false;
+        }
+
         private void OnRepositoryChanged(object o, FileSystemEventArgs e)
         {
             if (string.IsNullOrEmpty(e.Name) || e.Name.Equals(".git", StringComparison.Ordinal))
@@ -251,6 +265,7 @@ namespace SourceGit.Models
         {
             var desired = DateTime.Now.AddSeconds(1).ToFileTime();
             Interlocked.Exchange(ref _updateBranch, desired);
+            Interlocked.Exchange(ref _updateLocalBranch, desired);
             Interlocked.Exchange(ref _updateTags, desired);
             Interlocked.Exchange(ref _updateStashes, desired);
             Interlocked.Exchange(ref _updateWC, desired);
@@ -315,8 +330,11 @@ namespace SourceGit.Models
             else if (name.Equals("HEAD", StringComparison.Ordinal) ||
                 name.Equals("BISECT_START", StringComparison.Ordinal) ||
                 name.StartsWith("refs/heads/", StringComparison.Ordinal) ||
-                name.StartsWith("refs/remotes/", StringComparison.Ordinal) ||
                 (name.StartsWith("worktrees/", StringComparison.Ordinal) && name.EndsWith("/HEAD", StringComparison.Ordinal)))
+            {
+                Interlocked.Exchange(ref _updateLocalBranch, DateTime.Now.AddSeconds(.5).ToFileTime());
+            }
+            else if (name.StartsWith("refs/remotes/", StringComparison.Ordinal))
             {
                 Interlocked.Exchange(ref _updateBranch, DateTime.Now.AddSeconds(.5).ToFileTime());
             }
@@ -381,6 +399,7 @@ namespace SourceGit.Models
         private long _lockCount;
         private long _updateWC;
         private long _updateBranch;
+        private long _updateLocalBranch;
         private long _updateSubmodules;
         private long _updateStashes;
         private long _updateTags;

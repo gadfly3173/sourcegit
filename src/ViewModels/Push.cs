@@ -191,6 +191,9 @@ namespace SourceGit.ViewModels
 
             log.Complete();
 
+            if (succ)
+                _repo.RefreshAfterPush();
+
             _cancellation = null;
             return succ;
         }

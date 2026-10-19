@@ -750,7 +750,7 @@ namespace SourceGit.ViewModels
 
         public void RefreshAfterCreateBranch(Models.Branch created, bool checkout)
         {
-            _watcher?.MarkBranchUpdated();
+            _watcher?.MarkLocalBranchUpdated();
 
             _branches.RemoveAll(b => b.IsLocal && b.Name.Equals(created.Name, StringComparison.Ordinal));
             _branches.Add(created);
@@ -804,7 +804,7 @@ namespace SourceGit.ViewModels
 
         public void RefreshAfterCheckoutBranch(Models.Branch checkouted)
         {
-            _watcher?.MarkBranchUpdated();
+            _watcher?.MarkLocalBranchUpdated();
 
             if (_currentBranch.IsDetachedHead)
             {
@@ -841,7 +841,7 @@ namespace SourceGit.ViewModels
 
         public void RefreshAfterRenameBranch(Models.Branch b, string newName)
         {
-            _watcher?.MarkBranchUpdated();
+            _watcher?.MarkLocalBranchUpdated();
 
             var newFullName = $"refs/heads/{newName}";
             _uiStates.RenameBranchFilter(b.FullName, newFullName);
@@ -881,6 +881,12 @@ namespace SourceGit.ViewModels
 
             RefreshCommits();
             RefreshWorktrees();
+        }
+
+        internal void RefreshAfterPush()
+        {
+            RefreshBranches();
+            RefreshCommits();
         }
 
         public void MarkBranchesDirtyManually()
