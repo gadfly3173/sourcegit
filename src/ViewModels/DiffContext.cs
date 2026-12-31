@@ -127,6 +127,8 @@ namespace SourceGit.ViewModels
                 return;
             }
 
+            var loadId = ++_loadId;
+            var previous = _info;
             Task.Run(async () =>
             {
                 var pref = Preferences.Instance;
@@ -139,10 +141,8 @@ namespace SourceGit.ViewModels
                     .ConfigureAwait(false);
 
                 var info = new Info(_option, numLines, ignoreWhitespace, latest);
-                if (_info != null && info.IsSame(_info))
+                if (previous != null && info.IsSame(previous))
                     return;
-
-                _info = info;
 
                 object rs = null;
                 if (latest.TextDiff is { } textDiff)
@@ -180,6 +180,11 @@ namespace SourceGit.ViewModels
 
                 Dispatcher.UIThread.Post(() =>
                 {
+                    // A newer request may reuse the displayed diff without posting a result.
+                    if (loadId != _loadId)
+                        return;
+
+                    _info = info;
                     OldMode = latest.OldMode;
                     NewMode = latest.NewMode;
 
@@ -389,6 +394,7 @@ namespace SourceGit.ViewModels
         private bool _isTextDiff = false;
         private bool _isIgnoreWhitespaceVisible = true;
         private object _content = null;
+        private int _loadId = 0;
         private Info _info = null;
     }
 }
